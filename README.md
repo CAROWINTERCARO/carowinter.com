@@ -172,7 +172,7 @@ Ask Peter before changing other files. They control the design and how the site 
 - `index.html`: home page; shuffles `front_page` covers client-side.
 - `articles.html`: article grid; filters by URL hash (`#bloomberg`, `#other`, `#favorites`).
 - `about.md` + `_layouts/about.html`: About page.
-- `_layouts/`, `_includes/`, `assets/css/style.css`: design.
+- `_layouts/`, `_includes/`, `assets/css/site.css`: design.
 - `scripts/check_site.py`: content validator run before every deploy. Errors block the deploy; warnings don't.
 
 **Tests and checks** (needs [uv](https://docs.astral.sh/uv/))

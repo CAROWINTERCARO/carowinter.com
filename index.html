@@ -4,27 +4,65 @@ redirect_from: /home/
 ---
 {%- comment -%}
   Home page: a random selection of covers from articles marked "front_page: yes".
-  All of them are listed below; a small script shuffles them and keeps
-  site.home_page_covers of them on each visit.
+  All of them are listed inside a <template> (the browser doesn't download images there).
+  A small script picks site.home_page_covers of them at random and shows only those,
+  then quietly downloads the remaining images in the background so the Articles
+  and About pages open fast.
 {%- endcomment -%}
 {%- assign front = site.articles | where: "front_page", true -%}
-<div class="cover-grid" id="covers">
+<div class="cover-grid" id="covers"></div>
+<template id="cover-pool">
   {%- for a in front %}
   {%- if a.pdf and a.pdf != "" -%}{%- capture href -%}{{ '/assets/pdf/' | append: a.pdf | relative_url | uri_escape }}{%- endcapture -%}{%- else -%}{%- assign href = a.link -%}{%- endif %}
   <a class="cover" href="{{ href }}" target="_blank" rel="noopener" title="{{ a.title | escape }}">
     <img src="{{ '/assets/covers/' | append: a.cover | relative_url | uri_escape }}" alt="{{ a.title | escape }}">
   </a>
   {%- endfor %}
-</div>
+</template>
 <script>
   (function () {
     var grid = document.getElementById('covers');
-    var items = Array.prototype.slice.call(grid.children);
+    var items = Array.prototype.slice.call(document.getElementById('cover-pool').content.children);
+
+    // Shuffle, then show only the first few.
     for (var i = items.length - 1; i > 0; i--) {
       var j = Math.floor(Math.random() * (i + 1));
       var t = items[i]; items[i] = items[j]; items[j] = t;
     }
-    grid.innerHTML = '';
-    items.slice(0, {{ site.home_page_covers }}).forEach(function (el) { grid.appendChild(el); });
+    items.slice(0, {{ site.home_page_covers }}).forEach(function (el) {
+      var card = document.importNode(el, true);
+      var img = card.querySelector('img');
+      // If a cover fails to load (flaky connection), try once more.
+      img.addEventListener('error', function retry() {
+        img.removeEventListener('error', retry);
+        setTimeout(function () { img.src = img.src.split('?')[0] + '?retry=1'; }, 1000);
+      });
+      grid.appendChild(card);
+    });
+
+    // After the page has finished loading, fetch the site's other images one at
+    // a time in the background, so the Articles and About pages feel instant.
+    var rest = [
+      {%- for a in site.articles %}{{ '/assets/covers/' | append: a.cover | relative_url | uri_escape | jsonify }},{% endfor -%}
+      {%- assign about = site.pages | where: "layout", "about" | first -%}
+      {%- if about.photo %}{{ '/assets/images/' | append: about.photo | relative_url | uri_escape | jsonify }}{% endif -%}
+    ];
+    function preloadRest() {
+      var c = navigator.connection;
+      if (c && c.saveData) return;  // respect phones in data-saver mode
+      (function next() {
+        var src = rest.shift();
+        if (!src) return;
+        var im = new Image();
+        im.onload = im.onerror = next;
+        im.src = src;
+      })();
+    }
+    function start() { setTimeout(preloadRest, 500); }
+    if (document.readyState === 'complete') start();
+    else window.addEventListener('load', start);
   })();
 </script>
+<noscript>
+  <p style="text-align:center"><a href="{{ '/articles/' | relative_url }}">See all articles</a></p>
+</noscript>
